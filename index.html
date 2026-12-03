@@ -546,6 +546,9 @@ select.input option { background: #0E1A3A; color: #fff; }
       <div class="logo-subtitle">Platform</div>
     </div>
     <div class="nav" id="navList"></div>
+    <button class="nav-item" onclick="installApp()">
+      <span class="nav-icon">📲</span> Установить приложение
+    </button>
     <button class="nav-item logout" onclick="logoutUser()">
       <span class="nav-icon">🚪</span> Выход
     </button>
@@ -2053,15 +2056,15 @@ async function loadAdminUsers() {
   };
   // Только администратору: кто не подтвердил email (письмо могло не прийти)
   let unconfirmed = new Set();
-  if (admin) {
+  {
     try {
       const { data: uc } = await supabaseClient.rpc("admin_unconfirmed_users");
       (uc || []).forEach(r => unconfirmed.add(typeof r === "string" ? r : (r.admin_unconfirmed_users || r.id)));
     } catch (e) { console.warn("Не загрузился список неподтверждённых email:", e); }
   }
-  const emailBadge = (u) => (admin && unconfirmed.has(u.id))
-    ? `<div style="margin-top:6px;"><span style="color:#ffb27a;font-size:12px;">Email не подтверждён</span>
-        <button class="btn btn-small" style="padding:4px 10px;font-size:12px;margin-left:6px;" onclick='adminConfirmEmail(${JSON.stringify(u.id)}, ${JSON.stringify(nameOf(u))}, this)'>Подтвердить</button></div>`
+  const emailBadge = (u) => unconfirmed.has(u.id)
+    ? `<div style="margin-top:6px;"><span style="color:#ffb27a;font-size:12px;">Email не подтверждён</span>${admin ? `
+        <button class="btn btn-small" style="padding:4px 10px;font-size:12px;margin-left:6px;" onclick='adminConfirmEmail(${JSON.stringify(u.id)}, ${JSON.stringify(nameOf(u))}, this)'>Подтвердить</button>` : ""}</div>`
     : "";
   const teacherName = (id) => { if (!id) return "—"; const t = allUsers.find(u => u.id === id); return t ? nameOf(t) : "—"; };
 
@@ -2388,7 +2391,7 @@ async function loginUser() {
   const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
   if (error || !data?.user) {
     const banned = /banned/i.test(error?.message || "");
-    if (err) err.textContent = banned ? "Аккаунт отключён. Обратитесь к администратору." : (/confirm/i.test(error?.message || "") ? "Подтвердите email — письмо со ссылкой пришло на вашу почту." : "Неверный email или пароль.");
+    if (err) err.textContent = banned ? "Аккаунт отключён. Обратитесь к администратору." : (/confirm/i.test(error?.message || "") ? "Почта ещё не подтверждена. Откройте письмо, которое пришло при регистрации (проверьте папку «Спам»), и нажмите ссылку подтверждения, затем войдите снова." : "Неверный email или пароль.");
     return;
   }
   updateLastActivity();
@@ -2586,6 +2589,17 @@ async function checkAuth() {
 }
 
 document.addEventListener("DOMContentLoaded", checkAuth);
+
+/* ========= Установка приложения на телефон и компьютер ========= */
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
+window.addEventListener("appinstalled", () => { installEvt = null; });
+async function installApp() {
+  const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+  if (standalone) return alert("Приложение уже установлено на этом устройстве.");
+  if (installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; return; }
+  alert("На iPhone/iPad: откройте сайт в Safari, нажмите кнопку «Поделиться» (квадрат со стрелкой) и выберите «На экран «Домой»». На компьютере: в Chrome или Edge нажмите значок установки в адресной строке.");
+}
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
